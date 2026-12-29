@@ -59,3 +59,23 @@ As orientacoes prontas para substituir as regras financeiras antigas estao em
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Pendências e Telegram na versão 1.5.0
+
+Atualize o plugin e o perfil financeiro usando PROFILE_FINANCEIRO_CONTROLL.md.
+O gateway deve fornecer `gateway.session_context.get_session_env`, incluindo plataforma,
+ID da conversa privada e do remetente e, para criar perguntas, ID da mensagem.
+A ferramenta `controll_reviews` aceita list, ask, post e ignore. Ela identifica o titular
+pelo contexto da conversa privada. Nunca forneça chaves Pluggy ao Hermes.
+Responda com o identificador da pendência, por exemplo “P34 foi uma compra do casal no mercado”.
+
+No servidor do Controll v.23, mantenha as permissões anteriores e adicione
+`reviews:write` em CONTROLL_INTEGRATION_SCOPES. Configure também
+CONTROLL_TELEGRAM_BOT_TOKEN e CONTROLL_TELEGRAM_CHATS como descrito em OPEN_FINANCE.md
+do Controll. Quando o mapa de conversas está ativo, o servidor exige uma conversa
+privada vinculada também para relatórios e lançamentos. Use o mesmo token aleatório
+de pelo menos 32 caracteres em CONTROLL_API_TOKEN e CONTROLL_INTEGRATION_TOKEN.
+Se revogar o acesso, faça a reativação com um novo token nos dois serviços.
+
+O envio das perguntas e lembretes fica no servidor do Controll.
+O gateway do Hermes continua sendo o único receptor das respostas. Não crie cron adicional.

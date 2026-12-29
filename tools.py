@@ -16,7 +16,7 @@ from urllib import error, parse, request
 
 
 DEFAULT_BASE_URL = "https://controll.cromoz.com.br"
-PLUGIN_VERSION = "1.4.1"
+PLUGIN_VERSION = "1.5.0"
 MAX_RESPONSE_BYTES = 1_000_000
 RETRYABLE_STATUS = {502, 503, 504}
 SOURCE_PEOPLE = {"filipe": "Filipe", "renata": "Renata", "conjunta": "Conjunta"}
@@ -54,7 +54,8 @@ def _json_result(payload: dict) -> str:
 def _base_url() -> str:
     value = os.getenv("CONTROLL_API_URL", DEFAULT_BASE_URL).strip().rstrip("/")
     parsed = parse.urlsplit(value)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment or "\\" in value):
         raise ValueError("CONTROLL_API_URL deve ser uma URL HTTPS valida")
     return value
 
@@ -83,7 +84,7 @@ def _read_limited(response) -> bytes:
     return raw
 
 
-def _api_request(method: str, path: str, payload: dict | None = None) -> dict:
+def _api_request(method: str, path: str, payload: dict | None = None, *, telegram_chat=None) -> dict:
     url = f"{_base_url()}{path}"
     body = None if payload is None else json.dumps(payload).encode("utf-8")
     headers = {
@@ -91,6 +92,15 @@ def _api_request(method: str, path: str, payload: dict | None = None) -> dict:
         "Authorization": f"Bearer {_token()}",
         "User-Agent": f"hermes-controll-plugin/{PLUGIN_VERSION}",
     }
+    if not telegram_chat:
+        try:
+            from gateway.session_context import get_session_env
+        except ImportError:
+            get_session_env = None
+        if get_session_env and get_session_env("HERMES_SESSION_PLATFORM", "") == "telegram":
+            telegram_chat, _ = _review_session()
+    if telegram_chat:
+        headers["X-Controll-Telegram"] = telegram_chat
     if body is not None:
         headers["Content-Type"] = "application/json"
 
@@ -153,7 +163,7 @@ def _positive_amount(value: object) -> float:
 
 
 def _positive_int(value: object, field: str) -> int:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not re.fullmatch(r"[1-9][0-9]{0,17}", str(value)):
         raise ValueError(f"{field} deve ser um numero inteiro positivo")
     try:
         parsed = int(value)
@@ -352,7 +362,7 @@ def create_transaction(args: dict, **kwargs) -> str:
             "paymentBank": _payment_bank(
                 _tool_argument(args, "payment_bank", "paymentBank")
             ),
-            "allowDuplicate": bool(args.get("allow_duplicate", False)),
+            "allowDuplicate": args.get("allow_duplicate") is True,
         }
         result = _api_request("POST", "/api/integrations/transactions", payload)
         result.setdefault("ok", True)
@@ -368,7 +378,7 @@ def register_credit_card_invoice(args: dict, **kwargs) -> str:
         invoice_due_date = _valid_iso_date(args.get("invoice_due_date"))
         source_person = _source_person(args.get("source_person"))
         payment_bank = _payment_bank(args.get("payment_bank"))
-        allow_duplicate = bool(args.get("allow_duplicate", False))
+        allow_duplicate = args.get("allow_duplicate") is True
         raw_items = args.get("items")
         if not isinstance(raw_items, list) or not raw_items:
             raise ValueError("items deve conter ao menos uma compra da fatura")
@@ -561,7 +571,7 @@ def update_transaction(args: dict, **kwargs) -> str:
             payload["paymentMethod"] = _payment_method(args.get("payment_method"))
         if "payment_bank" in args:
             payload["paymentBank"] = _payment_bank(args.get("payment_bank"))
-        payload["allowDuplicate"] = bool(args.get("allow_duplicate", False))
+        payload["allowDuplicate"] = args.get("allow_duplicate") is True
         if len(payload) == 1:
             raise ValueError("Informe ao menos um campo para corrigir")
         _reject_non_operational(payload.get("description"), payload.get("category"))
@@ -603,4 +613,76 @@ def monthly_report(args: dict, **kwargs) -> str:
         result.setdefault("ok", True)
         return _json_result(result)
     except Exception as exc:  # handlers nunca propagam excecoes ao loop do agente
+        return _api_error_result(exc)
+
+def _required_text(value, field, limit):
+    if not isinstance(value, str) or not (0 < len(value.strip()) <= limit):
+        raise ValueError(f"Confira o campo {field}.")
+    return value.strip()
+
+
+def _review_session():
+    """A identidade vem da mensagem recebida no gateway, nunca dos argumentos da IA."""
+    try:
+        from gateway.session_context import get_session_env
+    except ImportError:
+        raise ValueError("As pendências só estão disponíveis no Telegram do Hermes.") from None
+    platform = get_session_env("HERMES_SESSION_PLATFORM", "")
+    chat = str(get_session_env("HERMES_SESSION_CHAT_ID", ""))
+    sender = str(get_session_env("HERMES_SESSION_USER_ID", ""))
+    chat_type = str(get_session_env("HERMES_SESSION_CHAT_TYPE", "") or "").lower()
+    if (platform != "telegram" or chat_type not in ("", "private")
+            or not re.fullmatch(r"[1-9][0-9]{0,17}", chat) or sender != chat):
+        raise ValueError("Use sua conversa privada autorizada com o Hermes no Telegram.")
+    return chat, str(get_session_env("HERMES_SESSION_MESSAGE_ID", "") or "")
+
+
+def reviews(args: dict, **kwargs) -> str:
+    """Pendências são resolvidas atomicamente pelo Controll. Nenhuma chamada a banco."""
+    del kwargs
+    try:
+        chat, message = _review_session()
+        path = "/api/integrations/reviews"
+        action = args.get("action")
+        if action == "list":
+            return _json_result(_api_request("GET", path, telegram_chat=chat))
+        if action == "ask":
+            if not message:
+                raise ValueError("Mensagem sem identificador. Peça os dados que faltam diretamente.")
+            tx_type = str(args.get("type", "expense") or "expense").strip().lower()
+            if tx_type not in ("income", "expense"):
+                raise ValueError("type deve ser income ou expense.")
+            payload = {
+                "messageId": message + "-" + str(_positive_int(args.get("line", 1), "line")),
+                "date": _valid_iso_date(args.get("date")),
+                "description": _required_text(args.get("description"), "description", 500),
+                "type": tx_type,
+                "amount": _positive_amount(args.get("amount")),
+            }
+            return _json_result(_api_request("POST", path, payload, telegram_chat=chat))
+        if action not in ("post", "ignore"):
+            raise ValueError("Escolha list, ask, post ou ignore.")
+        case_id = _positive_int(args.get("id"), "id")
+        payload = {"action": action}
+        if action == "post":
+            payload.update({
+                "category": _required_text(args.get("category"), "category", 120),
+                "sourcePerson": _source_person(_tool_argument(args, "source_person", "sourcePerson")),
+                "remember": args.get("remember") is True,
+                "allowDuplicate": _tool_argument(args, "allow_duplicate", "allowDuplicate") is True,
+            })
+            payment_bank = _tool_argument(args, "payment_bank", "paymentBank")
+            if payment_bank is not None and str(payment_bank).strip():
+                payload["paymentBank"] = _payment_bank(payment_bank)
+            payment_method = _tool_argument(args, "payment_method", "paymentMethod")
+            if payment_method is not None and str(payment_method).strip():
+                payload["paymentMethod"] = _payment_method(payment_method)
+            description = args.get("description")
+            if description is not None and str(description).strip():
+                payload["description"] = _required_text(description, "description", 500)
+            due_date = _tool_argument(args, "due_date", "dueDate")
+            if due_date is not None and str(due_date).strip():
+                payload["dueDate"] = _valid_iso_date(due_date)
+        return _json_result(_api_request("POST", f"{path}/{case_id}", payload, telegram_chat=chat))
+    except Exception as exc:
         return _api_error_result(exc)

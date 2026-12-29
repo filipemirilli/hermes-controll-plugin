@@ -41,3 +41,9 @@ def register(ctx):
         schema=schemas.MONTHLY_REPORT,
         handler=tools.monthly_report,
     )
+    ctx.register_tool(
+        name="controll_reviews",
+        toolset="controll",
+        schema=schemas.REVIEWS,
+        handler=tools.reviews,
+    )
