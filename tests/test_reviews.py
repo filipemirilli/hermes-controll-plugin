@@ -103,3 +103,33 @@ class ReviewsTests(unittest.TestCase):
             blocked = json.loads(tools.reviews({"action": "list"}))
             self.assertFalse(blocked["ok"])
             self.assertEqual(api.call_count, 1)
+
+    def test_dm_chat_type_accepted_and_non_private_or_spoofed_rejected(self):
+        with patch.object(tools, "_api_request", return_value={"ok": True, "items": []}) as api:
+            self.session["HERMES_SESSION_CHAT_TYPE"] = "dm"
+            self.assertTrue(json.loads(tools.reviews({"action": "list"}))["ok"])
+            self.assertTrue(json.loads(tools.reviews({
+                "action": "ask", "description": "Feira", "amount": 12.5, "date": "2026-12-10",
+            }))["ok"])
+            self.assertTrue(json.loads(tools.reviews({
+                "action": "post", "id": 9, "category": "Energia", "source_person": "Conjunta",
+                "description": "Conta de luz Enel", "confirm_utility_bill": True,
+            }))["ok"])
+            self.assertIs(api.call_args.args[2]["confirmUtilityBill"], True)
+            self.assertTrue(json.loads(tools.reviews({
+                "action": "post", "id": 10, "category": "Energia", "source_person": "Conjunta",
+                "description": "Conta de luz Enel", "confirm_utility_bill": "true",
+            }))["ok"])
+            self.assertIs(api.call_args.args[2]["confirmUtilityBill"], False)
+            self.assertTrue(json.loads(tools.reviews({"action": "ignore", "id": 11}))["ok"])
+            self.assertTrue(json.loads(tools.list_transactions({}))["ok"])
+            calls_when_valid = api.call_count
+
+            for bad_type in ("group", "supergroup", "channel", "forum"):
+                self.session["HERMES_SESSION_CHAT_TYPE"] = bad_type
+                self.assertFalse(json.loads(tools.reviews({"action": "list"}))["ok"])
+
+            self.session["HERMES_SESSION_CHAT_TYPE"] = "dm"
+            self.session["HERMES_SESSION_USER_ID"] = "202"
+            self.assertFalse(json.loads(tools.reviews({"action": "list"}))["ok"])
+            self.assertEqual(api.call_count, calls_when_valid)

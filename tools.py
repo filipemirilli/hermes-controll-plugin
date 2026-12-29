@@ -631,7 +631,7 @@ def _review_session():
     chat = str(get_session_env("HERMES_SESSION_CHAT_ID", ""))
     sender = str(get_session_env("HERMES_SESSION_USER_ID", ""))
     chat_type = str(get_session_env("HERMES_SESSION_CHAT_TYPE", "") or "").lower()
-    if (platform != "telegram" or chat_type not in ("", "private")
+    if (platform != "telegram" or chat_type not in ("", "private", "dm")
             or not re.fullmatch(r"[1-9][0-9]{0,17}", chat) or sender != chat):
         raise ValueError("Use sua conversa privada autorizada com o Hermes no Telegram.")
     return chat, str(get_session_env("HERMES_SESSION_MESSAGE_ID", "") or "")
@@ -670,6 +670,7 @@ def reviews(args: dict, **kwargs) -> str:
                 "sourcePerson": _source_person(_tool_argument(args, "source_person", "sourcePerson")),
                 "remember": args.get("remember") is True,
                 "allowDuplicate": _tool_argument(args, "allow_duplicate", "allowDuplicate") is True,
+                "confirmUtilityBill": _tool_argument(args, "confirm_utility_bill", "confirmUtilityBill") is True,
             })
             payment_bank = _tool_argument(args, "payment_bank", "paymentBank")
             if payment_bank is not None and str(payment_bank).strip():

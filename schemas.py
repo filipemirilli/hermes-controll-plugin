@@ -304,6 +304,10 @@ REVIEWS = {
             "due_date": {"type": "string", "description": "Vencimento YYYY-MM-DD confirmado se faltar na compra de cartão."},
             "remember": {"type": "boolean", "description": "Somente com autorização expressa para repetir a categoria e pessoa."},
             "allow_duplicate": {"type": "boolean", "description": "Somente se o titular confirmou que são compras distintas."},
+            "confirm_utility_bill": {
+                "type": "boolean",
+                "description": "Somente se a descrição original for ambígua (ex.: FATURA) e o titular confirmar explicitamente que é conta de consumo (energia, água, internet) e não fatura de cartão.",
+            },
         },
     },
 }
