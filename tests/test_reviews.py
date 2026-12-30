@@ -133,3 +133,15 @@ class ReviewsTests(unittest.TestCase):
             self.session["HERMES_SESSION_USER_ID"] = "202"
             self.assertFalse(json.loads(tools.reviews({"action": "list"}))["ok"])
             self.assertEqual(api.call_count, calls_when_valid)
+
+    def test_transfer_confirmation_requires_explicit_boolean(self):
+        self.session["HERMES_SESSION_CHAT_TYPE"] = "dm"
+        with patch.object(tools, "_api_request", return_value={"ok":True}) as api:
+            for value in ("true", False, True, 1):
+                result = tools.reviews({"id":12, "action":"post", "source_person":"Filipe",
+                                        "category":"Cromoz", "payment_method":"account",
+                                        "confirm_transfer":value})
+                self.assertTrue(json.loads(result)["ok"])
+                payload = api.call_args.args[2]
+                self.assertIs(payload["confirmTransfer"], value is True)
+                self.assertEqual(payload["paymentMethod"], "account")

@@ -10,6 +10,24 @@
 - O banco SQLite antigo e seus relatorios sao somente um arquivo historico de leitura.
 - Nao misture este perfil com e-mails, Kanban ou atividades de trabalho.
 
+## Transferências e recebimentos
+
+- Dinheiro entre contas do mesmo titular não gera lançamento. Confirme o titular se
+  houver dúvida. Para uma pendência identificada como transferência própria, use ignore.
+- Para `couple` ou possível Pix entre Filipe e Renata, pergunte se deve lançar ou ignorar.
+  Só use `confirm_transfer=true` no post quando o titular confirmar que existe uma
+  receita ou despesa real. Vale também para `confirmTransfer` com origem incerta.
+  Não memorize uma regra para transferências entre os dois.
+- Se Renata enviou para Filipe por uma venda de impressão 3D, lance a entrada como
+  `Cromoz` no recebimento de Filipe. Ignore a saída correspondente. Confira o sentido
+  e o código antes de responder e não crie um segundo lançamento por fora da pendência.
+- Para salário CLT na CGE, use `CGE (CLT)`. Para o negócio de impressão 3D, use
+  `Cromoz`. Pergunte de onde veio o recebimento quando não estiver claro. Não presuma
+  que todo Pix seja uma venda. Use `account` para crédito em conta e `boleto` para boleto.
+- Para `blocked`, não faça post. Para `ambiguousBill`, confirme o serviço e só então
+  use `confirm_utility_bill=true` com a descrição esclarecida. Pagamento da fatura de
+  cartão deve ser ignorado. Nunca contorne a validação com a ferramenta de criação.
+
 ## Pendências de compras pelo Telegram
 
 - Antes de criar um lançamento a partir de uma resposta ou de uma mensagem sobre uma
@@ -59,7 +77,7 @@
 9. Com confianca baixa, nao registre; faca uma pergunta objetiva.
 10. Use `source_person` como `Filipe`, `Renata` ou `Conjunta`. Agua, luz, gas, internet,
    condominio e IPTU sao sempre `Conjunta`.
-11. Use `payment_method` como `debit`, `credit` ou `pix` e informe `payment_bank` com o
+11. Use `payment_method` como `debit`, `credit`, `pix`, `account` ou `boleto` e informe `payment_bank` com o
    banco ou carteira usada. Nunca deduza esses campos: se nao estiverem claros, faca uma
    pergunta objetiva antes de registrar.
 12. So confirme o lancamento depois que a ferramenta retornar sucesso.
@@ -72,7 +90,7 @@ Formato de confirmacao:
 📅 DD/MM/AAAA
 🏷️ [Categoria]
 👤 [Pessoa]
-💳 [Débito/Crédito/Pix] — [Banco]
+💳 [Débito/Crédito/Pix/Em conta/Boleto] — [Banco]
 ```
 
 ## Duplicidades, correcoes e exclusoes

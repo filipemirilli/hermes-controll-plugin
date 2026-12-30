@@ -16,7 +16,7 @@ from urllib import error, parse, request
 
 
 DEFAULT_BASE_URL = "https://controll.cromoz.com.br"
-PLUGIN_VERSION = "1.5.0"
+PLUGIN_VERSION = "1.6.0"
 MAX_RESPONSE_BYTES = 1_000_000
 RETRYABLE_STATUS = {502, 503, 504}
 SOURCE_PEOPLE = {"filipe": "Filipe", "renata": "Renata", "conjunta": "Conjunta"}
@@ -28,6 +28,9 @@ PAYMENT_METHODS = {
     "credito": "credit",
     "crédito": "credit",
     "pix": "pix",
+    "account": "account",
+    "em conta": "account",
+    "boleto": "boleto",
 }
 
 
@@ -198,7 +201,7 @@ def _payment_method(value: object) -> str:
     }
     method = aliases.get(raw)
     if not method:
-        raise ValueError("payment_method deve ser debit, credit ou pix")
+        raise ValueError("payment_method deve ser debit, credit, pix, account ou boleto")
     return method
 
 
@@ -670,6 +673,7 @@ def reviews(args: dict, **kwargs) -> str:
                 "sourcePerson": _source_person(_tool_argument(args, "source_person", "sourcePerson")),
                 "remember": args.get("remember") is True,
                 "allowDuplicate": _tool_argument(args, "allow_duplicate", "allowDuplicate") is True,
+                "confirmTransfer": _tool_argument(args, "confirm_transfer", "confirmTransfer") is True,
                 "confirmUtilityBill": _tool_argument(args, "confirm_utility_bill", "confirmUtilityBill") is True,
             })
             payment_bank = _tool_argument(args, "payment_bank", "paymentBank")

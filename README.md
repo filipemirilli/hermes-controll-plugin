@@ -27,8 +27,8 @@ O endpoint padrao e `https://controll.cromoz.com.br`. Para outro ambiente, defin
 - `controll_delete_transaction`: exclui um lancamento apos confirmacao explicita
 - `controll_monthly_report`: consulta o resumo mensal
 
-O plugin identifica Filipe, Renata ou Conjunta, forma de pagamento (debito, credito ou
-Pix) e o banco utilizado. Se algum desses dados nao estiver claro na mensagem, ele pede
+O plugin identifica Filipe, Renata ou Conjunta, forma de pagamento (débito, crédito, Pix,
+em conta ou boleto) e o banco utilizado. Se algum desses dados nao estiver claro na mensagem, ele pede
 uma confirmacao objetiva em vez de inventar. Tambem bloqueia repeticoes exatas ate que o
 usuario confirme que o segundo lancamento e realmente desejado.
 
@@ -60,7 +60,7 @@ As orientacoes prontas para substituir as regras financeiras antigas estao em
 python -m unittest discover -s tests -v
 ```
 
-## Pendências e Telegram na versão 1.5.0
+## Pendências e Telegram na versão 1.6.0
 
 Atualize o plugin e o perfil financeiro usando PROFILE_FINANCEIRO_CONTROLL.md.
 O gateway deve fornecer `gateway.session_context.get_session_env`, incluindo plataforma,
@@ -69,7 +69,12 @@ A ferramenta `controll_reviews` aceita list, ask, post e ignore. Ela identifica 
 pelo contexto da conversa privada. Nunca forneça chaves Pluggy ao Hermes.
 Responda com o identificador da pendência, por exemplo “P34 foi uma compra do casal no mercado”.
 
-No servidor do Controll v.23, mantenha as permissões anteriores e adicione
+Para transferências entre Filipe e Renata, confirme se o titular quer registrar
+uma receita ou despesa real antes de usar `confirm_transfer=true`. Ignore transferências
+próprias. Pergunte se um recebimento é salário da **CGE (CLT)**, uma venda da
+**Cromoz** ou outra receita quando a origem não estiver clara.
+
+No servidor do Controll v.25, mantenha as permissões anteriores e adicione
 `reviews:write` em CONTROLL_INTEGRATION_SCOPES. Configure também
 CONTROLL_TELEGRAM_BOT_TOKEN e CONTROLL_TELEGRAM_CHATS como descrito em OPEN_FINANCE.md
 do Controll. Quando o mapa de conversas está ativo, o servidor exige uma conversa
