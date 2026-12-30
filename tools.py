@@ -16,7 +16,7 @@ from urllib import error, parse, request
 
 
 DEFAULT_BASE_URL = "https://controll.cromoz.com.br"
-PLUGIN_VERSION = "1.6.0"
+PLUGIN_VERSION = "1.7.0"
 MAX_RESPONSE_BYTES = 1_000_000
 RETRYABLE_STATUS = {502, 503, 504}
 SOURCE_PEOPLE = {"filipe": "Filipe", "renata": "Renata", "conjunta": "Conjunta"}
@@ -100,7 +100,13 @@ def _api_request(method: str, path: str, payload: dict | None = None, *, telegra
             from gateway.session_context import get_session_env
         except ImportError:
             get_session_env = None
-        if get_session_env and get_session_env("HERMES_SESSION_PLATFORM", "") == "telegram":
+        if get_session_env and (
+            get_session_env("HERMES_SESSION_PLATFORM", "") == "telegram"
+            or (
+                str(get_session_env("HERMES_CRON_SESSION", "")) == "1"
+                and str(get_session_env("HERMES_CRON_AUTO_DELIVER_PLATFORM", "")) == "telegram"
+            )
+        ):
             telegram_chat, _ = _review_session()
     if telegram_chat:
         headers["X-Controll-Telegram"] = telegram_chat
@@ -625,19 +631,27 @@ def _required_text(value, field, limit):
 
 
 def _review_session():
-    """A identidade vem da mensagem recebida no gateway, nunca dos argumentos da IA."""
+    """A identidade vem do gateway ou de um cron Telegram confiável, nunca da IA."""
     try:
         from gateway.session_context import get_session_env
     except ImportError:
         raise ValueError("As pendências só estão disponíveis no Telegram do Hermes.") from None
-    platform = get_session_env("HERMES_SESSION_PLATFORM", "")
-    chat = str(get_session_env("HERMES_SESSION_CHAT_ID", ""))
-    sender = str(get_session_env("HERMES_SESSION_USER_ID", ""))
-    chat_type = str(get_session_env("HERMES_SESSION_CHAT_TYPE", "") or "").lower()
-    if (platform != "telegram" or chat_type not in ("", "private", "dm")
-            or not re.fullmatch(r"[1-9][0-9]{0,17}", chat) or sender != chat):
-        raise ValueError("Use sua conversa privada autorizada com o Hermes no Telegram.")
-    return chat, str(get_session_env("HERMES_SESSION_MESSAGE_ID", "") or "")
+    platform = str(get_session_env("HERMES_SESSION_PLATFORM", "") or "")
+    if platform == "telegram":
+        chat = str(get_session_env("HERMES_SESSION_CHAT_ID", ""))
+        sender = str(get_session_env("HERMES_SESSION_USER_ID", ""))
+        chat_type = str(get_session_env("HERMES_SESSION_CHAT_TYPE", "") or "").lower()
+        if (chat_type not in ("", "private", "dm")
+                or not re.fullmatch(r"[1-9][0-9]{0,17}", chat) or sender != chat):
+            raise ValueError("Use sua conversa privada autorizada com o Hermes no Telegram.")
+        return chat, str(get_session_env("HERMES_SESSION_MESSAGE_ID", "") or "")
+    if (platform == ""
+            and str(get_session_env("HERMES_CRON_SESSION", "")) == "1"
+            and str(get_session_env("HERMES_CRON_AUTO_DELIVER_PLATFORM", "")) == "telegram"):
+        cron_chat = str(get_session_env("HERMES_CRON_AUTO_DELIVER_CHAT_ID", ""))
+        if re.fullmatch(r"[1-9][0-9]{0,17}", cron_chat):
+            return cron_chat, ""
+    raise ValueError("Use sua conversa privada autorizada com o Hermes no Telegram.")
 
 
 def reviews(args: dict, **kwargs) -> str:
@@ -649,6 +663,13 @@ def reviews(args: dict, **kwargs) -> str:
         action = args.get("action")
         if action == "list":
             return _json_result(_api_request("GET", path, telegram_chat=chat))
+        if action == "mark_asked":
+            raw_ids = args.get("ids")
+            if (not isinstance(raw_ids, list) or not 1 <= len(raw_ids) <= 200
+                    or any(type(item) is not int or not 1 <= item < 2**63 for item in raw_ids)):
+                raise ValueError("Informe ids com 1 a 200 inteiros positivos.")
+            ids = list(dict.fromkeys(raw_ids))
+            return _json_result(_api_request("POST", f"{path}/ack", {"ids": ids}, telegram_chat=chat))
         if action == "ask":
             if not message:
                 raise ValueError("Mensagem sem identificador. Peça os dados que faltam diretamente.")
@@ -664,7 +685,7 @@ def reviews(args: dict, **kwargs) -> str:
             }
             return _json_result(_api_request("POST", path, payload, telegram_chat=chat))
         if action not in ("post", "ignore"):
-            raise ValueError("Escolha list, ask, post ou ignore.")
+            raise ValueError("Escolha list, mark_asked, ask, post ou ignore.")
         case_id = _positive_int(args.get("id"), "id")
         payload = {"action": action}
         if action == "post":

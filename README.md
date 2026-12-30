@@ -60,13 +60,14 @@ As orientacoes prontas para substituir as regras financeiras antigas estao em
 python -m unittest discover -s tests -v
 ```
 
-## Pendências e Telegram na versão 1.6.0
+## Pendências e Telegram na versão 1.7.0
 
 Atualize o plugin e o perfil financeiro usando PROFILE_FINANCEIRO_CONTROLL.md.
 O gateway deve fornecer `gateway.session_context.get_session_env`, incluindo plataforma,
 ID da conversa privada e do remetente e, para criar perguntas, ID da mensagem.
-A ferramenta `controll_reviews` aceita list, ask, post e ignore. Ela identifica o titular
-pelo contexto da conversa privada. Nunca forneça chaves Pluggy ao Hermes.
+A ferramenta `controll_reviews` aceita `list`, `mark_asked`, `ask`, `post` e `ignore`. Ela
+identifica o titular pelo contexto da conversa privada (ou de um cron Telegram confiável
+do próprio gateway na rotina de curadoria). Nunca forneça chaves Pluggy ao Hermes.
 Responda com o identificador da pendência, por exemplo “P34 foi uma compra do casal no mercado”.
 
 Para transferências entre Filipe e Renata, confirme se o titular quer registrar
@@ -74,7 +75,7 @@ uma receita ou despesa real antes de usar `confirm_transfer=true`. Ignore transf
 próprias. Pergunte se um recebimento é salário da **CGE (CLT)**, uma venda da
 **Cromoz** ou outra receita quando a origem não estiver clara.
 
-No servidor do Controll v.25, mantenha as permissões anteriores e adicione
+No servidor do Controll v.26, mantenha as permissões anteriores e adicione
 `reviews:write` em CONTROLL_INTEGRATION_SCOPES. Configure também
 CONTROLL_TELEGRAM_BOT_TOKEN e CONTROLL_TELEGRAM_CHATS como descrito em OPEN_FINANCE.md
 do Controll. Quando o mapa de conversas está ativo, o servidor exige uma conversa
@@ -82,5 +83,7 @@ privada vinculada também para relatórios e lançamentos. Use o mesmo token ale
 de pelo menos 32 caracteres em CONTROLL_API_TOKEN e CONTROLL_INTEGRATION_TOKEN.
 Se revogar o acesso, faça a reativação com um novo token nos dois serviços.
 
-O envio das perguntas e lembretes fica no servidor do Controll.
-O gateway do Hermes continua sendo o único receptor das respostas. Não crie cron adicional.
+Para modo **curadoria pelo Hermes**, defina `CONTROLL_TELEGRAM_DIRECT_REMINDERS=false`
+no Controll: o servidor deixa de enviar avisos crus diretamente e o cron de curadoria
+do Hermes analisa as pendências, ignora `blocked`, lança apenas alta confiança, marca as
+dúvidas reais com `mark_asked` e envia somente o que precisa de esclarecimento.

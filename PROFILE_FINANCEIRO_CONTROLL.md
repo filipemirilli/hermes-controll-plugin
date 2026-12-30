@@ -28,6 +28,21 @@
   use `confirm_utility_bill=true` com a descrição esclarecida. Pagamento da fatura de
   cartão deve ser ignorado. Nunca contorne a validação com a ferramenta de criação.
 
+## Curadoria automática de pendências
+
+- Na rotina de curadoria, leia tudo com `controll_reviews` (`action=list`) e consulte o
+  histórico recente com `controll_list_transactions` quando ajudar a reconhecer padrões.
+- Auto-ignore (`action=ignore`) apenas itens claramente não operacionais (`blocked`,
+  aplicação RDB/CDB, resgate, estorno, pagamento de fatura de cartão, ajuste patrimonial)
+  e transferências próprias inequívocas.
+- Auto-lance (`action=post`) somente com **alta confiança**, sem `duplicates` e sem `guard`
+  ativo (ex.: salário `CGE Construção` → `CGE (CLT)` de Filipe, contas domésticas claras
+  como `Net Serviço` → internet `Conjunta`, seguro do cartão, estabelecimentos inequívocos).
+  Nunca invente dados, altere valores ou use `allow_duplicate=true`, `confirm_transfer=true`
+  ou `confirm_utility_bill=true` sem confirmação do titular.
+- Deixe em aberto apenas dúvidas reais e marque-as com `controll_reviews` (`action=mark_asked`,
+  `ids=[...]`) ao perguntar. Se não houver nada a comunicar, responda `[SILENT]`.
+
 ## Pendências de compras pelo Telegram
 
 - Antes de criar um lançamento a partir de uma resposta ou de uma mensagem sobre uma
