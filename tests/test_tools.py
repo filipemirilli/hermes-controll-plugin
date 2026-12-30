@@ -1,5 +1,7 @@
 import importlib.util
 import json
+import os
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -393,6 +395,44 @@ class ControllPluginTests(unittest.TestCase):
             api_request.call_args.args,
             ("GET", "/api/integrations/reports/monthly?month=2026-08"),
         )
+
+    def test_token_and_base_url_read_from_hermes_secret_scope(self):
+        import types
+
+        fake_agent = types.ModuleType("agent")
+        fake_secret_scope = types.ModuleType("agent.secret_scope")
+        scoped = {
+            "CONTROLL_API_TOKEN": "scoped-tok",
+            "CONTROLL_API_URL": "https://scoped.example.com/",
+        }
+        fake_secret_scope.get_secret = lambda name, default=None: scoped.get(name, default)
+        fake_agent.secret_scope = fake_secret_scope
+
+        clean_env = {
+            k: v for k, v in os.environ.items()
+            if k not in ("CONTROLL_API_TOKEN", "CONTROLL_API_URL")
+        }
+        with patch.dict(os.environ, clean_env, clear=True), patch.dict(
+            sys.modules,
+            {"agent": fake_agent, "agent.secret_scope": fake_secret_scope},
+        ):
+            self.assertEqual(TOOLS._token(), "scoped-tok")
+            self.assertEqual(TOOLS._base_url(), "https://scoped.example.com")
+
+    def test_token_does_not_leak_os_environ_when_secret_scope_returns_empty(self):
+        import types
+
+        fake_agent = types.ModuleType("agent")
+        fake_secret_scope = types.ModuleType("agent.secret_scope")
+        fake_secret_scope.get_secret = lambda name, default=None: ""
+        fake_agent.secret_scope = fake_secret_scope
+
+        with patch.dict(os.environ, {"CONTROLL_API_TOKEN": "leaked"}), patch.dict(
+            sys.modules,
+            {"agent": fake_agent, "agent.secret_scope": fake_secret_scope},
+        ):
+            with self.assertRaisesRegex(ValueError, "CONTROLL_API_TOKEN nao foi configurado"):
+                TOOLS._token()
 
 
 if __name__ == "__main__":

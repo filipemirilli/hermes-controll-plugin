@@ -30,18 +30,38 @@
 
 ## Curadoria automática de pendências
 
-- Na rotina de curadoria, leia tudo com `controll_reviews` (`action=list`) e consulte o
-  histórico recente com `controll_list_transactions` quando ajudar a reconhecer padrões.
-- Auto-ignore (`action=ignore`) apenas itens claramente não operacionais (`blocked`,
-  aplicação RDB/CDB, resgate, estorno, pagamento de fatura de cartão, ajuste patrimonial)
-  e transferências próprias inequívocas.
-- Auto-lance (`action=post`) somente com **alta confiança**, sem `duplicates` e sem `guard`
-  ativo (ex.: salário `CGE Construção` → `CGE (CLT)` de Filipe, contas domésticas claras
-  como `Net Serviço` → internet `Conjunta`, seguro do cartão, estabelecimentos inequívocos).
-  Nunca invente dados, altere valores ou use `allow_duplicate=true`, `confirm_transfer=true`
-  ou `confirm_utility_bill=true` sem confirmação do titular.
-- Deixe em aberto apenas dúvidas reais e marque-as com `controll_reviews` (`action=mark_asked`,
-  `ids=[...]`) ao perguntar. Se não houver nada a comunicar, responda `[SILENT]`.
+Execute sempre este roteiro de 3 passos antes de enviar dúvidas ao usuário:
+
+1. **Histórico interno:** leia todas as pendências com `controll_reviews` (`action=list`),
+   consulte `controll_list_transactions` (últimos meses) para reconhecer estabelecimentos
+   e padrões recorrentes do casal e, se ajudar, consulte `finance.db` **somente em leitura**
+   (nunca gravar).
+2. **Pesquisa web ativa (`web_search`) para compras comerciais desconhecidas:** para itens
+   comerciais sem flags bloqueadoras (`blocked=false`, `confirmTransfer=false`,
+   `couple=false`, `ambiguousBill=false` e `duplicates` vazio) cujo ramo não seja óbvio,
+   pesquise com `web_search` antes de desistir e perguntar.
+   - **Privacidade estrita:** envie na busca **apenas o nome comercial + "Rio de Janeiro RJ"
+     (ou "Brasil")**. Nunca envie nome de pessoa física (Pix), CPF, valor, data exata ou
+     dados bancários.
+   - Se o estabelecimento ficar claramente identificado (ex.: `Qualicorp` → `🏥 Saúde`,
+     `Atacadão` → `🛒 Mercado`, `Grippon` → `🧥 Compras`, ou lanchonete/estacionamento/farmácia
+     confirmado na pesquisa), auto-lance (`action=post`) com descrição limpa e categoria fiel.
+   - Se continuar ambíguo após a pesquisa (ou houver dúvida de responsável
+     `Filipe`/`Renata`/`Conjunta`), pergunte já trazendo a hipótese pesquisada.
+3. **Travas de segurança e agrupamento inteligente das dúvidas:**
+   - **Auto-ignore (`action=ignore`)** apenas itens com `blocked=true` (aplicação RDB/CDB,
+     resgate, estorno, pagamento de fatura de cartão, ajuste patrimonial) e transferências
+     próprias inequívocas.
+   - **Nunca auto-lance sem confirmação** itens com `confirmTransfer=true`, `couple=true`,
+     `ambiguousBill=true` ou `duplicates` (exceto regras inequívocas do casal como salário
+     `CGE Construção` → `CGE (CLT)` de Filipe). Nunca invente dados, altere valores ou use
+     `allow_duplicate=true`, `confirm_transfer=true` ou `confirm_utility_bill=true` sem
+     confirmação do titular. Pesquisa pública não confirma a finalidade de Pix para pessoa
+     física, transferência entre Filipe e Renata ou recebimento incerto.
+   - **Agrupe dúvidas:** junte transferências entre Filipe e Renata (`couple=true`) em um
+     único bloco e agrupe múltiplos Pix para o mesmo favorecido em um único item listando
+     códigos P, datas e valores. Marque todos os IDs perguntados com `controll_reviews`
+     (`action=mark_asked`, `ids=[...]`). Se não houver nada a comunicar, responda `[SILENT]`.
 
 ## Pendências de compras pelo Telegram
 

@@ -54,8 +54,18 @@ def _json_result(payload: dict) -> str:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
+def _config_env(name: str, default: str = "") -> str:
+    """Resolve env/secrets via Hermes profile secret_scope under multiplex, falling back to os.getenv."""
+    try:
+        from agent.secret_scope import get_secret
+    except ImportError:
+        return os.getenv(name, default)
+    value = get_secret(name, default)
+    return default if value is None else str(value)
+
+
 def _base_url() -> str:
-    value = os.getenv("CONTROLL_API_URL", DEFAULT_BASE_URL).strip().rstrip("/")
+    value = _config_env("CONTROLL_API_URL", DEFAULT_BASE_URL).strip().rstrip("/")
     parsed = parse.urlsplit(value)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.query or parsed.fragment or "\\" in value):
@@ -64,7 +74,7 @@ def _base_url() -> str:
 
 
 def _token() -> str:
-    value = os.getenv("CONTROLL_API_TOKEN", "").strip()
+    value = _config_env("CONTROLL_API_TOKEN", "").strip()
     if not value:
         raise ValueError("CONTROLL_API_TOKEN nao foi configurado")
     return value
