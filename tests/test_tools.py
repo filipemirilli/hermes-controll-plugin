@@ -14,9 +14,17 @@ SPEC.loader.exec_module(TOOLS)
 
 
 class ControllPluginTests(unittest.TestCase):
-    def test_default_endpoint_uses_current_controll_domain(self):
+    def test_base_url_requires_valid_https_controll_api_url(self):
+        for bad in ("", "http://controll.example.com", "https://user:pass@controll.example.com",
+                    "https://controll.example.com?x=1", "https://controll.example.com#frag"):
+            with patch.dict(TOOLS.os.environ, {"CONTROLL_API_URL": bad}, clear=True):
+                with self.assertRaises(ValueError):
+                    TOOLS._base_url()
         with patch.dict(TOOLS.os.environ, {}, clear=True):
-            self.assertEqual(TOOLS._base_url(), "https://controll.cromoz.com.br")
+            with self.assertRaisesRegex(ValueError, "CONTROLL_API_URL nao foi configurada"):
+                TOOLS._base_url()
+        with patch.dict(TOOLS.os.environ, {"CONTROLL_API_URL": "https://controll.example.com/"}, clear=True):
+            self.assertEqual(TOOLS._base_url(), "https://controll.example.com")
 
     def test_create_transaction_builds_supported_payload(self):
         response = {"ok": True, "created": True, "transaction": {"id": 42}}
@@ -433,6 +441,109 @@ class ControllPluginTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "CONTROLL_API_TOKEN nao foi configurado"):
                 TOOLS._token()
+
+    def test_plugin_version_matches_manifest(self):
+        import re
+
+        manifest = (PLUGIN_ROOT / "plugin.yaml").read_text(encoding="utf-8")
+        match = re.search(r"(?m)^version:\s*([^\s]+)\s*$", manifest)
+        self.assertIsNotNone(match)
+        self.assertEqual(TOOLS.PLUGIN_VERSION, match.group(1))
+
+    def test_api_request_retries_only_idempotent_requests(self):
+        import io
+        from urllib import error as url_error
+
+        env = {"CONTROLL_API_TOKEN": "tok", "CONTROLL_API_URL": "https://controll.example.com"}
+
+        def make_503():
+            return url_error.HTTPError(
+                "https://controll.example.com/x", 503, "Unavailable", {}, io.BytesIO(b'{"error":"tmp"}')
+            )
+
+        class _OkResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, _n=-1):
+                return b'{"ok":true}'
+
+        with patch.dict(os.environ, env, clear=True), patch.object(TOOLS.time, "sleep"):
+            # Idempotent calls retry once and succeed on second attempt
+            for method, path, payload in (
+                ("GET", "/api/integrations/reviews", None),
+                ("POST", "/api/integrations/reviews/ack", {"ids": [1]}),
+                ("POST", "/api/integrations/transactions", {"externalEventId": "evt-1"}),
+            ):
+                with patch.object(TOOLS.request, "build_opener") as opener:
+                    opener.return_value.open.side_effect = [make_503(), _OkResp()]
+                    result = TOOLS._api_request(method, path, payload)
+                    self.assertTrue(result["ok"])
+                    self.assertEqual(opener.return_value.open.call_count, 2)
+
+            # Non-idempotent calls MUST NOT retry
+            for method, path, payload in (
+                ("DELETE", "/api/integrations/transactions/10", None),
+                ("PATCH", "/api/integrations/transactions/10", {"amount": 5}),
+                ("POST", "/api/integrations/reviews/12", {"action": "post"}),
+                ("POST", "/api/integrations/reviews", {"description": "Feira"}),
+            ):
+                with patch.object(TOOLS.request, "build_opener") as opener:
+                    opener.return_value.open.side_effect = [make_503()]
+                    with self.assertRaises(TOOLS.ControllApiError):
+                        TOOLS._api_request(method, path, payload)
+                    self.assertEqual(opener.return_value.open.call_count, 1)
+
+    def test_api_request_handles_timeout_cleanly(self):
+        env = {"CONTROLL_API_TOKEN": "tok", "CONTROLL_API_URL": "https://controll.example.com"}
+        with patch.dict(os.environ, env, clear=True), patch.object(TOOLS.time, "sleep"):
+            with patch.object(TOOLS.request, "build_opener") as opener:
+                opener.return_value.open.side_effect = TimeoutError("timed out")
+                with self.assertRaisesRegex(ValueError, "Tempo esgotado ao conectar ao Controll"):
+                    TOOLS._api_request("GET", "/api/integrations/reviews")
+                self.assertEqual(opener.return_value.open.call_count, 2)
+
+            with patch.object(TOOLS.request, "build_opener") as opener:
+                opener.return_value.open.side_effect = TimeoutError("timed out")
+                with self.assertRaisesRegex(ValueError, "Tempo esgotado ao conectar ao Controll"):
+                    TOOLS._api_request("POST", "/api/integrations/reviews/5", {"action": "ignore"})
+                self.assertEqual(opener.return_value.open.call_count, 1)
+
+    def test_create_and_update_validate_field_lengths_and_camelcase(self):
+        long_desc = "a" * 501
+        long_cat = "c" * 121
+        base = {
+            "date": "2026-08-11",
+            "description": "Compra",
+            "category": "🛒 Mercado",
+            "type": "expense",
+            "amount": 20,
+            "source_person": "Filipe",
+            "payment_method": "debit",
+            "payment_bank": "Inter",
+        }
+        self.assertFalse(json.loads(TOOLS.create_transaction({**base, "description": long_desc}))["ok"])
+        self.assertFalse(json.loads(TOOLS.create_transaction({**base, "category": long_cat}))["ok"])
+        self.assertFalse(json.loads(TOOLS.update_transaction({"transaction_id": 1, "description": long_desc}))["ok"])
+        self.assertFalse(json.loads(TOOLS.update_transaction({"transaction_id": 1, "category": long_cat}))["ok"])
+
+        with patch.object(TOOLS, "_api_request", return_value={"ok": True}) as api_request:
+            res = json.loads(TOOLS.update_transaction({
+                "transaction_id": 42,
+                "sourcePerson": "Renata",
+                "paymentMethod": "pix",
+                "paymentBank": "Nubank",
+                "allowDuplicate": True,
+            }))
+        self.assertTrue(res["ok"])
+        payload = api_request.call_args.args[2]
+        self.assertEqual(payload["sourcePerson"], "Renata")
+        self.assertEqual(payload["paymentMethod"], "pix")
+        self.assertEqual(payload["paymentBank"], "Nubank")
+        self.assertIs(payload["allowDuplicate"], True)
 
 
 if __name__ == "__main__":

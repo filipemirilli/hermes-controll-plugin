@@ -175,8 +175,11 @@ REGISTER_CREDIT_CARD_INVOICE = {
 LIST_TRANSACTIONS = {
     "name": "controll_list_transactions",
     "description": (
-        "Lista lancamentos recentes criados pelo Hermes no Controll. Use antes de corrigir "
-        "ou excluir para localizar o ID correto. Nao lista lancamentos manuais."
+        "Lista lancamentos operacionais criados pelo Hermes e lancamentos do Open Finance "
+        "ja aprovados (somente leitura), util para consultar historico e reconhecer "
+        "estabelecimentos na curadoria ou localizar IDs antes de corrigir/excluir itens do Hermes. "
+        "Nao lista lancamentos manuais criados na interface web. "
+        "Correcoes e exclusoes continuam restritas a lancamentos criados pelo Hermes."
     ),
     "parameters": {
         "type": "object",

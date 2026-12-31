@@ -56,7 +56,11 @@ class ReviewsTests(unittest.TestCase):
                                         {"action":"ignore"}, telegram_chat="101")
 
     def test_protect_all_telegram_tools(self):
-        with patch.object(tools.request, "build_opener") as opener, patch.dict(tools.os.environ,CONTROLL_API_TOKEN="test"):
+        with patch.object(tools.request, "build_opener") as opener, patch.dict(
+            tools.os.environ,
+            CONTROLL_API_TOKEN="test",
+            CONTROLL_API_URL="https://controll.example.com",
+        ):
             opener.return_value.open.return_value.__enter__.return_value.read.return_value=b'{"items":[]}'
             tools.list_transactions({})
             self.assertEqual(opener.return_value.open.call_args.args[0].get_header("X-controll-telegram"), "101")
@@ -152,13 +156,13 @@ class ReviewsTests(unittest.TestCase):
             HERMES_SESSION_PLATFORM="",
             HERMES_CRON_SESSION="1",
             HERMES_CRON_AUTO_DELIVER_PLATFORM="telegram",
-            HERMES_CRON_AUTO_DELIVER_CHAT_ID="1511663369",
+            HERMES_CRON_AUTO_DELIVER_CHAT_ID="900000001",
         )
         with patch.object(tools, "_api_request", return_value={"ok": True, "marked": 2}) as api:
             self.assertTrue(json.loads(tools.reviews({"action": "list"}))["ok"])
-            self.assertEqual(api.call_args.kwargs["telegram_chat"], "1511663369")
+            self.assertEqual(api.call_args.kwargs["telegram_chat"], "900000001")
             self.assertTrue(json.loads(tools.reviews({"action": "mark_asked", "ids": [1, 2, 2]}))["ok"])
-            api.assert_called_with("POST", "/api/integrations/reviews/ack", {"ids": [1, 2]}, telegram_chat="1511663369")
+            api.assert_called_with("POST", "/api/integrations/reviews/ack", {"ids": [1, 2]}, telegram_chat="900000001")
             self.assertTrue(json.loads(tools.reviews({"action": "ignore", "id": 3}))["ok"])
             self.assertTrue(json.loads(tools.reviews({
                 "action": "post", "id": 4, "category": "CGE (CLT)", "source_person": "Filipe",
@@ -167,14 +171,18 @@ class ReviewsTests(unittest.TestCase):
             for bad_ids in ([], ["1"], [True], [0], list(range(1, 202))):
                 self.assertFalse(json.loads(tools.reviews({"action": "mark_asked", "ids": bad_ids}))["ok"])
 
-        with patch.object(tools.request, "build_opener") as opener, patch.dict(tools.os.environ, CONTROLL_API_TOKEN="test"):
+        with patch.object(tools.request, "build_opener") as opener, patch.dict(
+            tools.os.environ,
+            CONTROLL_API_TOKEN="test",
+            CONTROLL_API_URL="https://controll.example.com",
+        ):
             opener.return_value.open.return_value.__enter__.return_value.read.return_value = b'{"items":[]}'
             tools.list_transactions({})
-            self.assertEqual(opener.return_value.open.call_args.args[0].get_header("X-controll-telegram"), "1511663369")
+            self.assertEqual(opener.return_value.open.call_args.args[0].get_header("X-controll-telegram"), "900000001")
 
         self.session["HERMES_CRON_AUTO_DELIVER_CHAT_ID"] = "-100123456"
         self.assertFalse(json.loads(tools.reviews({"action": "list"}))["ok"])
 
-        self.session["HERMES_CRON_AUTO_DELIVER_CHAT_ID"] = "1511663369"
+        self.session["HERMES_CRON_AUTO_DELIVER_CHAT_ID"] = "900000001"
         self.session["HERMES_SESSION_PLATFORM"] = "discord"
         self.assertFalse(json.loads(tools.reviews({"action": "list"}))["ok"])

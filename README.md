@@ -11,18 +11,17 @@ Ele nao deve ser colocado em skills, prompts, arquivos versionados ou conversas.
 
 ## Requisitos
 
-- Hermes Agent 0.20.0 ou posterior
-- Controll com a integracao `transactions:write,reports:read` configurada
+- Hermes Agent 0.20.0 ou posterior (com suporte ao isolamento `agent.secret_scope` do gateway multiplexado no Hermes v1.1.2+)
+- Controll com a integracao `transactions:write,reports:read` configurada (`reviews:write` para pendencias)
+- Variavel obrigatoria `CONTROLL_API_URL` com a URL HTTPS base da sua instancia (ex.: `https://seu-controll.exemplo.com`)
 - Variavel secreta `CONTROLL_API_TOKEN`
-
-O endpoint padrao e `https://controll.cromoz.com.br`. Para outro ambiente, defina
-`CONTROLL_API_URL` com uma URL HTTPS.
 
 ## Ferramentas
 
+- `controll_reviews`: consulta, cria duvidas, marca como perguntadas, resolve ou ignora pendencias privadas no Telegram
 - `controll_create_transaction`: registra receitas e despesas operacionais, incluindo forma de pagamento e banco
 - `controll_register_credit_card_invoice`: registra todos os itens de uma fatura de cartao no vencimento e agenda somente as parcelas futuras
-- `controll_list_transactions`: localiza lancamentos feitos pelo Hermes
+- `controll_list_transactions`: consulta lancamentos criados pelo Hermes e lancamentos do Open Finance ja aprovados (somente leitura)
 - `controll_update_transaction`: corrige um lancamento feito pelo Hermes
 - `controll_delete_transaction`: exclui um lancamento apos confirmacao explicita
 - `controll_monthly_report`: consulta o resumo mensal
@@ -60,9 +59,12 @@ As orientacoes prontas para substituir as regras financeiras antigas estao em
 python -m unittest discover -s tests -v
 ```
 
-## Pendências e Telegram na versão 1.7.0
+## Pendências, Telegram e gateway multiplexado na versão 1.7.2
 
 Atualize o plugin e o perfil financeiro usando PROFILE_FINANCEIRO_CONTROLL.md.
+No Hermes v1.1.2+ (gateway multiplexado), `CONTROLL_API_URL` e `CONTROLL_API_TOKEN` sao lidas
+de forma isolada por perfil via `agent.secret_scope.get_secret` (com fallback para `os.getenv`
+apenas fora do modo multiplexado). Nao coloque o token no `.env` global de outros perfis.
 O gateway deve fornecer `gateway.session_context.get_session_env`, incluindo plataforma,
 ID da conversa privada e do remetente e, para criar perguntas, ID da mensagem.
 A ferramenta `controll_reviews` aceita `list`, `mark_asked`, `ask`, `post` e `ignore`. Ela

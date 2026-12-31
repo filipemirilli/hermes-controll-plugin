@@ -15,8 +15,7 @@ from decimal import Decimal, InvalidOperation
 from urllib import error, parse, request
 
 
-DEFAULT_BASE_URL = "https://controll.cromoz.com.br"
-PLUGIN_VERSION = "1.7.0"
+PLUGIN_VERSION = "1.7.2"
 MAX_RESPONSE_BYTES = 1_000_000
 RETRYABLE_STATUS = {502, 503, 504}
 SOURCE_PEOPLE = {"filipe": "Filipe", "renata": "Renata", "conjunta": "Conjunta"}
@@ -65,7 +64,9 @@ def _config_env(name: str, default: str = "") -> str:
 
 
 def _base_url() -> str:
-    value = _config_env("CONTROLL_API_URL", DEFAULT_BASE_URL).strip().rstrip("/")
+    value = _config_env("CONTROLL_API_URL", "").strip().rstrip("/")
+    if not value:
+        raise ValueError("CONTROLL_API_URL nao foi configurada (informe uma URL HTTPS valida)")
     parsed = parse.urlsplit(value)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.query or parsed.fragment or "\\" in value):
@@ -97,6 +98,19 @@ def _read_limited(response) -> bytes:
     return raw
 
 
+def _is_retryable_request(method: str, path: str, payload: dict | None) -> bool:
+    """Permite retry apenas em chamadas seguras e idempotentes."""
+    upper_method = str(method or "").upper()
+    if upper_method == "GET":
+        return True
+    if upper_method == "POST":
+        if path == "/api/integrations/reviews/ack":
+            return True
+        if isinstance(payload, dict) and str(payload.get("externalEventId") or "").strip():
+            return True
+    return False
+
+
 def _api_request(method: str, path: str, payload: dict | None = None, *, telegram_chat=None) -> dict:
     url = f"{_base_url()}{path}"
     body = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -124,8 +138,9 @@ def _api_request(method: str, path: str, payload: dict | None = None, *, telegra
         headers["Content-Type"] = "application/json"
 
     opener = request.build_opener(_NoRedirect())
+    max_attempts = 2 if _is_retryable_request(method, path, payload) else 1
     last_error = None
-    for attempt in range(2):
+    for attempt in range(max_attempts):
         req = request.Request(url, data=body, headers=headers, method=method)
         try:
             with opener.open(req, timeout=15) as response:
@@ -136,14 +151,20 @@ def _api_request(method: str, path: str, payload: dict | None = None, *, telegra
             except ValueError:
                 error_payload = {}
             message = str(error_payload.get("error") or f"Erro HTTP {exc.code} no Controll")
-            if exc.code in RETRYABLE_STATUS and attempt == 0:
+            if exc.code in RETRYABLE_STATUS and attempt + 1 < max_attempts:
                 last_error = message
                 time.sleep(0.25)
                 continue
             raise ControllApiError(message, error_payload) from exc
+        except TimeoutError as exc:
+            last_error = "Tempo esgotado ao conectar ao Controll"
+            if attempt + 1 < max_attempts:
+                time.sleep(0.25)
+                continue
+            raise ValueError(last_error) from exc
         except error.URLError as exc:
             last_error = "Nao foi possivel conectar ao Controll"
-            if attempt == 0:
+            if attempt + 1 < max_attempts:
                 time.sleep(0.25)
                 continue
             raise ValueError(last_error) from exc
@@ -358,10 +379,10 @@ def create_transaction(args: dict, **kwargs) -> str:
         description = str(args.get("description") or "").strip()
         category = str(args.get("category") or "").strip()
         transaction_type = str(args.get("type") or "").strip().lower()
-        if not description:
-            raise ValueError("description e obrigatoria")
-        if not category:
-            raise ValueError("category e obrigatoria")
+        if not description or len(description) > 500:
+            raise ValueError("description e obrigatoria e limitada a 500 caracteres")
+        if not category or len(category) > 120:
+            raise ValueError("category e obrigatoria e limitada a 120 caracteres")
         if transaction_type not in {"income", "expense"}:
             raise ValueError("type deve ser income ou expense")
         _reject_non_operational(description, category)
@@ -569,13 +590,13 @@ def update_transaction(args: dict, **kwargs) -> str:
             payload["date"] = _valid_iso_date(args.get("date"))
         if "description" in args:
             description = str(args.get("description") or "").strip()
-            if not description:
-                raise ValueError("description e obrigatoria")
+            if not description or len(description) > 500:
+                raise ValueError("description e obrigatoria e limitada a 500 caracteres")
             payload["description"] = description
         if "category" in args:
             category = str(args.get("category") or "").strip()
-            if not category:
-                raise ValueError("category e obrigatoria")
+            if not category or len(category) > 120:
+                raise ValueError("category e obrigatoria e limitada a 120 caracteres")
             payload["category"] = category
         if "type" in args:
             transaction_type = str(args.get("type") or "").strip().lower()
@@ -584,13 +605,21 @@ def update_transaction(args: dict, **kwargs) -> str:
             payload["type"] = transaction_type
         if "amount" in args:
             payload["amount"] = _positive_amount(args.get("amount"))
-        if "source_person" in args:
-            payload["sourcePerson"] = _source_person(args.get("source_person"))
-        if "payment_method" in args:
-            payload["paymentMethod"] = _payment_method(args.get("payment_method"))
-        if "payment_bank" in args:
-            payload["paymentBank"] = _payment_bank(args.get("payment_bank"))
-        payload["allowDuplicate"] = args.get("allow_duplicate") is True
+        if "source_person" in args or "sourcePerson" in args:
+            payload["sourcePerson"] = _source_person(
+                _tool_argument(args, "source_person", "sourcePerson")
+            )
+        if "payment_method" in args or "paymentMethod" in args:
+            payload["paymentMethod"] = _payment_method(
+                _tool_argument(args, "payment_method", "paymentMethod")
+            )
+        if "payment_bank" in args or "paymentBank" in args:
+            payload["paymentBank"] = _payment_bank(
+                _tool_argument(args, "payment_bank", "paymentBank")
+            )
+        payload["allowDuplicate"] = (
+            _tool_argument(args, "allow_duplicate", "allowDuplicate") is True
+        )
         if len(payload) == 1:
             raise ValueError("Informe ao menos um campo para corrigir")
         _reject_non_operational(payload.get("description"), payload.get("category"))
