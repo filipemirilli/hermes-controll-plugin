@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation
 from urllib import error, parse, request
 
 
-PLUGIN_VERSION = "1.7.2"
+PLUGIN_VERSION = "1.7.3"
 MAX_RESPONSE_BYTES = 1_000_000
 RETRYABLE_STATUS = {502, 503, 504}
 SOURCE_PEOPLE = {"filipe": "Filipe", "renata": "Renata", "conjunta": "Conjunta"}

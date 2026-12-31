@@ -450,6 +450,33 @@ class ControllPluginTests(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertEqual(TOOLS.PLUGIN_VERSION, match.group(1))
 
+    def test_plugin_manifest_is_valid_yaml(self):
+        manifest = (PLUGIN_ROOT / "plugin.yaml").read_text(encoding="utf-8")
+        for line_no, raw_line in enumerate(manifest.splitlines(), start=1):
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#") or stripped.startswith("- ") or ":" not in stripped:
+                continue
+            _, value = stripped.split(":", 1)
+            value = value.strip()
+            if value and not (
+                (value.startswith('"') and value.endswith('"'))
+                or (value.startswith("'") and value.endswith("'"))
+            ):
+                self.assertNotIn(
+                    ": ",
+                    value,
+                    f"plugin.yaml line {line_no} has unquoted ': ' inside scalar value: {value!r}",
+                )
+        try:
+            import yaml
+        except ImportError:
+            return
+        data = yaml.safe_load(manifest)
+        self.assertIsInstance(data, dict)
+        self.assertEqual(data["name"], "controll-finance")
+        self.assertEqual(str(data["version"]), TOOLS.PLUGIN_VERSION)
+        self.assertEqual(len(data["provides_tools"]), 7)
+
     def test_api_request_retries_only_idempotent_requests(self):
         import io
         from urllib import error as url_error
